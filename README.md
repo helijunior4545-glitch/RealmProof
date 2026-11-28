@@ -6,6 +6,12 @@ Define the behavior you expect, run a Gno scenario, and inspect the observations
 
 [Onyx testnet deployment](https://onyx.testnets.gno.land/r/g16e6lg37nhkznu9vtzqka6amks6esgkaxe6x6vt/verification) · [Hosted Studio](https://p-a3001f8f92554e758bcdac87e2a093e5.lojasnova.com.br/studio/) · [Hackathon submission guide](docs/HACKATHON_SUBMISSION.md)
 
+## Video Walkthrough
+
+[![Watch the RealmProof video walkthrough](https://i.ytimg.com/vi/c-TfEpUY5SU/hqdefault.jpg)](https://youtu.be/c-TfEpUY5SU)
+
+[**Watch the demonstration on YouTube**](https://youtu.be/c-TfEpUY5SU)
+
 ## Try the hosted demo
 
 1. Open the hosted Studio and select **Open Project Studio** to enter as a guest.
