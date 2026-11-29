@@ -165,6 +165,8 @@ class BrowserTests(unittest.TestCase):
         expect(terminal.get_by_label("run-snapshot.json")).to_contain_text('"source_sha256"')
         terminal.get_by_role("button", name="Expand", exact=True).click()
         expect(terminal.get_by_role("button", name="Restore height")).to_have_attribute("aria-pressed", "true")
+        page.get_by_text("More report actions", exact=True).click()
+        expect(page.get_by_role("button", name="Open in terminal")).to_be_visible()
         page.get_by_role("button", name="Open in terminal").click()
         expect(terminal.get_by_role("button", name="Terminal Alt Shift T")).to_be_focused()
 
