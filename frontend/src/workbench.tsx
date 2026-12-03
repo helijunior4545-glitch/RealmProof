@@ -8,7 +8,7 @@ type Scenario = { id: string; name: string; family: string; objective: string; i
 type Run = TerminalRun & {
   id: string; scenario: string; name: string; status: string; execution: string; started: string;
   reason: string; inputs: Fields; expected: Fields; observed: Fields; mismatches: Fields;
-  duration: number | null; digest: string | null; onyx: string | null; report: string; download: string | null;
+  publicReport: boolean; duration: number | null; digest: string | null; onyx: string | null; report: string; download: string | null;
 };
 type WorkbenchData = { scenarios: Scenario[]; runs: Run[]; canWrite: boolean; guidedDemo?: boolean; history: string; suite: string; catalog: string; universal: string; create: string; experiment: string; network: string; ledger: string; icons: Record<string, string> };
 type ResponseData = { error?: string; run?: Run; runs?: Run[]; queued?: number };
@@ -161,7 +161,7 @@ function Configuration({ scenario, writable, busy, arrow, submit }: {
       {formError && <p className="wb-error" role="alert">{formError}</p>}
       <div className="wb-actions">
         {writable ? <>
-          <button className="wb-primary" disabled={busy}>{busy ? "Running…" : transfer ? "Run scenario" : "Evaluate evidence"} <img className="wb-arrow" alt="" src={arrow} /></button>
+          <button className="wb-primary" disabled={busy} aria-busy={busy}>{busy ? "Running…" : transfer ? "Run scenario" : "Evaluate evidence"} <img className="wb-arrow" alt="" src={arrow} /></button>
           {editable && <button type="button" disabled={busy} onClick={() => setRevision(revision + 1)}>Reset inputs</button>}
         </> : <p>Read-only access. An editor can run scenarios.</p>}
         {transfer && <small>Drafts apply to this run. Execution takes place off-chain.</small>}
@@ -173,10 +173,8 @@ function Configuration({ scenario, writable, busy, arrow, submit }: {
 function Assertions({ run }: { run: Run }) {
   const keys = Object.keys(run.expected);
   if (!keys.length) return <p>This run has no saved assertions.</p>;
-  const evaluated = run.status === "passed" || run.status === "failed";
-  const matched = keys.filter(key => !Object.hasOwn(run.mismatches, key)).length;
   return <section className="wb-assertions" aria-labelledby="wb-assertions-title">
-    <h3 id="wb-assertions-title">Assertions {evaluated && <span>{matched}/{keys.length} matched</span>}</h3>
+    <h3 id="wb-assertions-title">Assertions</h3>
     <div className="wb-table-wrap" tabIndex={0} role="region" aria-label="Assertion results">
     <table><thead><tr><th>Assertion</th><th>Expected</th><th>Observed</th><th>Result</th></tr></thead>
       <tbody>{keys.map(key => {
@@ -193,31 +191,34 @@ function Assertions({ run }: { run: Run }) {
   </section>;
 }
 
-const onyxRegistry = "https://onyx.testnets.gno.land/r/g16e6lg37nhkznu9vtzqka6amks6esgkaxe6x6vt/verification";
-async function lookupOnyx(url: string, signal: AbortSignal, csrf?: string): Promise<boolean> {
+type OnyxRegistration = { registered: boolean; url: string; reportRegistry: boolean };
+async function lookupOnyx(url: string, signal: AbortSignal, csrf?: string): Promise<OnyxRegistration> {
   const response = await fetch(url, {
     signal, redirect: "error",
     ...(csrf ? { method: "POST", headers: { "X-CSRFToken": csrf } } : {}),
   });
   const result = await response.json().catch(() => null);
-  if (!response.ok || typeof result?.registered !== "boolean") {
+  if (!response.ok || typeof result?.registered !== "boolean" ||
+      typeof result?.url !== "string" || typeof result?.reportRegistry !== "boolean") {
     throw new Error(result?.error ?? "Onyx registration is temporarily unavailable.");
   }
-  return result.registered;
+  return result;
 }
 
 function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWrite: boolean }) {
-  const [registered, setRegistered] = useState(false);
+  const [registration, setRegistration] = useState<OnyxRegistration | null>(null);
+  const registered = registration?.registered;
   const [pending, setPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
   const operation = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!run.onyx) return;
     const controller = new AbortController();
     lookupOnyx(run.onyx, controller.signal).then(
-      result => { if (!controller.signal.aborted && !operation.current) setRegistered(result); },
+      result => { if (!controller.signal.aborted && !operation.current) setRegistration(result); },
       () => {},
     );
     return () => {
@@ -225,6 +226,16 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
       operation.current?.abort();
     };
   }, [run.onyx]);
+
+  async function copyDigest() {
+    if (!run.digest) return;
+    try {
+      await navigator.clipboard.writeText(run.digest);
+      setCopyStatus("Hash copied");
+    } catch {
+      setCopyStatus("Select the hash to copy it manually.");
+    }
+  }
 
   async function registerOrCheck() {
     if (operation.current || !run.onyx) return;
@@ -236,20 +247,20 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
     setBusy(true);
     setFeedback(submit ? "Submitting evidence to Onyx…" : "Checking the Onyx registry…");
     try {
-      let confirmed = await lookupOnyx(lookup, signal, submit ? csrf : undefined);
+      let result = await lookupOnyx(lookup, signal, submit ? csrf : undefined);
       if (signal.aborted) return;
-      if (submit && !confirmed) {
+      if (submit && !result.registered) {
         setPending(true);
         setFeedback("Waiting for the Onyx registry to confirm this hash…");
-        for (let attempt = 0; attempt < 6 && !confirmed && !signal.aborted; attempt++) {
+        for (let attempt = 0; attempt < 6 && !result.registered && !signal.aborted; attempt++) {
           await new Promise(resolve => setTimeout(resolve, 3000));
           if (signal.aborted) return;
-          confirmed = await lookupOnyx(lookup, signal).catch(() => false);
+          result = await lookupOnyx(lookup, signal).catch(() => result);
         }
       }
       if (signal.aborted) return;
-      setRegistered(confirmed);
-      if (confirmed) {
+      setRegistration(result);
+      if (result.registered) {
         setPending(false);
         setFeedback("Registration confirmed on Onyx.");
       } else if (submit) {
@@ -268,17 +279,22 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
 
   return <section className="wb-subpanel wb-evidence-links" aria-labelledby="wb-onyx-title">
     <div className="wb-evidence-heading">
-      <div><span className="wb-label">Report SHA-256</span><h3 id="wb-onyx-title">Evidence on Onyx</h3></div>
+      <h3 id="wb-onyx-title">Evidence on Onyx</h3>
       <span className="wb-verdict" data-status={registered ? "passed" : undefined}>
-        {registered ? "Registered on Onyx" : pending ? "Awaiting confirmation" : "Registration unconfirmed"}
+        {registered ? "Registered on Onyx" : pending ? "Awaiting confirmation" : "Unconfirmed"}
       </span>
     </div>
-    <div className="wb-evidence-digest"><code>{run.digest}</code></div>
+    {run.publicReport && <p>The public report includes the verdict, assertion counts, source fingerprint, and report hash. Download the JSON to share the full evidence.</p>}
+    <div className="wb-evidence-digest">
+      <div><span>Report SHA-256</span><code>{run.digest}</code></div>
+      <button type="button" onClick={() => void copyDigest()}>{copyStatus === "Hash copied" ? copyStatus : "Copy hash"}</button>
+    </div>
+    <span className={copyStatus && copyStatus !== "Hash copied" ? "wb-evidence-feedback" : "wb-silent"} role="status">{copyStatus}</span>
     <div className="wb-actions">
       {registered ? (
-        <a className="wb-primary wb-evidence-action" href={`${onyxRegistry}:${run.digest}`} target="_blank" rel="noopener noreferrer">Look up this hash on Onyx ↗</a>
-      ) : <button type="button" className="wb-primary" disabled={busy} onClick={() => void registerOrCheck()}>
-        {busy ? "Working…" : pending || !canWrite ? "Check registration" : "Register on Onyx"}
+        <a className="wb-primary wb-evidence-action" href={registration.url} target="_blank" rel="noopener noreferrer">{registration.reportRegistry ? "Open public report on Gno ↗" : "Look up this hash on Onyx ↗"}</a>
+      ) : <button type="button" className="wb-primary" disabled={busy} aria-busy={busy} onClick={() => void registerOrCheck()}>
+        {busy ? "Working…" : pending || !canWrite ? "Check registration" : run.publicReport ? "Publish run on Gno" : "Register on Onyx"}
       </button>}
       {run.download && <a className="wb-evidence-action" href={run.download}>Download JSON</a>}
     </div>
@@ -290,22 +306,35 @@ function Result({ run, showTerminal, csrf, canWrite }: { run: Run; showTerminal:
   const details = useRef<HTMLDialogElement>(null);
   const outcome = run.execution === "local_gno" && (run.observed.status === "success" || run.observed.status === "rejected")
     ? (run.observed.status === "success" ? "Transfer accepted" : "Transfer rejected") : null;
+  const total = Object.keys(run.expected).length;
+  const evaluated = total > 0 && (run.status === "passed" || run.status === "failed");
+  const matched = Object.keys(run.expected).filter(key => !Object.hasOwn(run.mismatches, key)).length;
   return <>
-    <div className="wb-panel-title wb-report-header">
-      <div><span className="wb-label">Execution report</span><h2>{run.name}</h2>
-        <p>{runTime(run)}{run.duration !== null && <> · {run.duration} ms</>}</p>
+    <header className="wb-report-header" data-status={run.status}>
+      <div className="wb-report-identity"><h2>{run.name}</h2>
+        <p><time dateTime={run.started}>{runTime(run)}</time>{run.duration !== null && <> · {run.duration.toLocaleString()} ms</>}</p>
       </div>
-      <div className="wb-result-badges">
-        <span className="wb-outcome" data-outcome={outcome ? String(run.observed.status) : undefined}>
-          {outcome ?? executionNames[run.execution] ?? run.execution.replaceAll("_", " ")}
-        </span>
+      <div className="wb-report-verdict">
         <span className="wb-verdict" data-status={run.status}>
           {run.status === "passed" ? "Assertions passed" : run.status === "failed" ? "Assertions failed" : statusNames[run.status] ?? run.status}
         </span>
+        {evaluated && <div className="wb-report-score"><strong>{matched}<span>/{total}</span></strong> matched</div>}
       </div>
-    </div>
+      <span className="wb-outcome" data-outcome={outcome ? String(run.observed.status) : undefined}>
+        {outcome ?? executionNames[run.execution] ?? run.execution.replaceAll("_", " ")}
+      </span>
+      {evaluated && <meter min={0} max={total} value={matched} aria-label="Matched assertions" />}
+    </header>
     {run.reason && run.status !== "passed" && <p>{run.reason}</p>}
     <Assertions run={run} />
+    {run.execution === "local_gno" && <details className="wb-subpanel wb-execution-record">
+      <summary>Execution record</summary>
+      <div className="wb-execution-fields">
+        <FieldsList title="Runner inputs" fields={run.inputs} />
+        <FieldsList title="Runner output" fields={run.observed} />
+      </div>
+      <button type="button" onClick={showTerminal}>View console log</button>
+    </details>}
     {run.onyx && run.digest && /^[a-f0-9]{64}$/.test(run.digest) && <EvidenceLinks key={run.id} run={run} csrf={csrf} canWrite={canWrite} />}
     <details>
       <summary>More report actions</summary>
@@ -553,7 +582,7 @@ function Workbench({ data, csrf }: { data: WorkbenchData; csrf: string }) {
     <section className="wb-panel wb-console" aria-label="Test console">
       <header className="wb-context">
         <span><img alt="" src={data.icons["terminal-window"]} /> Workbench <span aria-hidden="true">/</span> <strong>{scenario?.name ?? "No scenario"}</strong></span>
-        <span><i data-active={!!executing} aria-hidden="true" /> {executing ? "Executing" : "Off-chain workspace"}</span>
+        <span role="status"><i data-active={!!executing} aria-hidden="true" /> {executing ? "Executing" : "Off-chain workspace"}</span>
       </header>
       <nav className="wb-tabs" aria-label="Workbench views">{tabs.map(tab =>
         <button key={tab} type="button" aria-pressed={selection.tab === tab}

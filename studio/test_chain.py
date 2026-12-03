@@ -76,3 +76,19 @@ class ChainTests(SimpleTestCase):
             base64.b64decode(payload["params"]["data"]).decode(),
             f"{chain.ONYX_EVIDENCE_REALM}:{digest}",
         )
+
+    @patch("studio.chain.status", return_value={"catching_up": False})
+    @patch("studio.chain.rpc")
+    def test_report_registry_requires_execution_summary(self, rpc, status):
+        import base64
+
+        digest = "a" * 64
+        commitment = f"Registered evidence digest: `{digest}`"
+        realm = chain.ONYX_EVIDENCE_REALM + "/v2"
+        with patch.dict("os.environ", {"REALMPROOF_ONYX_REPORT_REALM": realm}):
+            for page, confirmed in ((commitment, False), ("## Execution report\n" + commitment, True)):
+                rpc.return_value = {"response": {"ResponseBase": {
+                    "Error": None, "Data": base64.b64encode(page.encode()).decode(),
+                }}}
+                self.assertEqual(chain.evidence_registered(digest), confirmed)
+                self.assertEqual(base64.b64decode(rpc.call_args.args[2]["data"]).decode(), f"{realm}:{digest}")

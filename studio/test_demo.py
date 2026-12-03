@@ -4,6 +4,7 @@ from unittest.mock import patch
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from .chain import ONYX_EVIDENCE_REALM
 from .models import Organization, Membership, Scenario, TestRun
 
 class DemoExecutionTests(TestCase):
@@ -36,6 +37,22 @@ class DemoExecutionTests(TestCase):
         self.assertContains(report, digest)
         self.assertEqual(json.loads(response.content)["observed"]["balance"], 100)
         self.assertEqual(self.client.get(export).content, response.content)
+        onyx = reverse("studio:workbench_onyx", args=["demo", scenario.project_id, run.pk])
+        realm = ONYX_EVIDENCE_REALM + "/v2"
+        with patch.dict("os.environ", {"REALMPROOF_ONYX_REPORT_REALM": realm}):
+            with patch("studio.workbench.onyx_signer.register", return_value=False) as register:
+                pending = self.client.post(onyx)
+                self.assertEqual(pending.status_code, 202)
+                register.assert_called_once_with(digest, {
+                    "source": "a" * 64, "verdict": "passed", "matched": 3, "total": 3,
+                })
+            with patch("studio.workbench.chain.evidence_registered", return_value=True):
+                published = self.client.get(onyx)
+            self.assertEqual(published.json(), {
+                "registered": True,
+                "reportRegistry": True,
+                "url": f"https://onyx.testnets.{realm}:{digest}",
+            })
         self.client.force_login(get_user_model().objects.create_user(username="external"))
         self.assertEqual(self.client.get(export).status_code, 404)
 

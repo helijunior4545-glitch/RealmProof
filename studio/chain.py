@@ -145,14 +145,26 @@ def transaction(network, digest, height=None):
 ONYX_EVIDENCE_REALM = "gno.land/r/g16e6lg37nhkznu9vtzqka6amks6esgkaxe6x6vt/verification"
 
 
+def evidence_registry():
+    realm = os.environ.get("REALMPROOF_ONYX_REPORT_REALM", "").strip()
+    if not realm:
+        return ONYX_EVIDENCE_REALM, False
+    if not re.fullmatch(r"gno\.land/r/g1[a-z0-9]{38}/[a-z][a-z0-9_]*(?:/[a-z][a-z0-9_]*)*", realm):
+        raise ChainError("The Onyx report realm path is invalid.")
+    if realm == ONYX_EVIDENCE_REALM:
+        raise ChainError("The Onyx report realm must use a new deployment path.")
+    return realm, True
+
+
 def evidence_registered(digest):
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ChainError("Invalid evidence digest.")
+    realm, report_registry = evidence_registry()
     if status("testnet")["catching_up"]:
         raise ChainError("Onyx node is synchronizing.")
     result = rpc("testnet", "abci_query", {
         "path": "vm/qrender",
-        "data": base64.b64encode(f"{ONYX_EVIDENCE_REALM}:{digest}".encode()).decode(),
+        "data": base64.b64encode(f"{realm}:{digest}".encode()).decode(),
         "height": "0",
         "prove": False,
     })
@@ -163,8 +175,9 @@ def evidence_registered(digest):
         rendered = base64.b64decode(response["Data"], validate=True).decode()
     except (KeyError, TypeError, ValueError) as exc:
         raise ChainError("Unexpected evidence lookup response.") from exc
-    if f"Registered evidence digest: `{digest}`" in rendered.splitlines():
-        return True
-    if "Evidence digest not found." in rendered.splitlines():
+    lines = rendered.splitlines()
+    if f"Registered evidence digest: `{digest}`" in lines:
+        return not report_registry or "## Execution report" in lines
+    if "Evidence digest not found." in lines:
         return False
     raise ChainError("Unexpected evidence registry content.")

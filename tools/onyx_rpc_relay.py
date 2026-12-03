@@ -113,11 +113,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length") or []) != 1:
                 raise ValueError
             length = int(self.headers["Content-Length"])
-            if not 0 < length <= 256:
+            if not 0 < length <= 1024:
                 raise ValueError
             payload = json.loads(self.rfile.read(length))
             if (
-                not isinstance(payload, dict) or set(payload) != {"digest"}
+                not isinstance(payload, dict) or set(payload) not in ({"digest"}, {"digest", "summary"})
                 or not isinstance(payload["digest"], str)
                 or not re.fullmatch(onyx_signer.DIGEST_PATTERN, payload["digest"])
             ):
@@ -126,7 +126,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         try:
-            registered = onyx_signer.register_local(payload["digest"])
+            if "summary" in payload:
+                registered = onyx_signer.register_local(payload["digest"], payload["summary"])
+            else:
+                registered = onyx_signer.register_local(payload["digest"])
         except onyx_signer.SignerError as exc:
             self.send_error(exc.status)
             return

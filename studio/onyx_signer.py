@@ -29,17 +29,43 @@ DIGEST_PATTERN = r"[0-9a-f]{64}"
 SIGNER_PATH = "/realmproof/register"
 
 
-def register(digest):
-    if not re.fullmatch(DIGEST_PATTERN, digest):
+def registration_args(digest, summary):
+    if not isinstance(digest, str) or not re.fullmatch(DIGEST_PATTERN, digest):
         raise SignerError("Invalid evidence digest.", 400)
+    _, report_registry = chain.evidence_registry()
+    if not report_registry and summary is None:
+        return "RegisterEvidence", ["-args", digest]
+    if (
+        not report_registry or not isinstance(summary, dict)
+        or set(summary) != {"source", "verdict", "matched", "total"}
+        or not isinstance(summary["source"], str)
+        or not re.fullmatch(DIGEST_PATTERN, summary["source"])
+        or summary["verdict"] not in ("passed", "failed", "inconclusive")
+        or type(summary["matched"]) is not int or type(summary["total"]) is not int
+        or not 0 <= summary["matched"] <= summary["total"] <= 100000
+        or summary["verdict"] != (
+            "inconclusive" if not summary["total"] else
+            "passed" if summary["matched"] == summary["total"] else "failed"
+        )
+    ):
+        raise SignerError("Invalid evidence summary for the configured registry.", 400)
+    values = (digest, summary["source"], summary["verdict"], str(summary["matched"]), str(summary["total"]))
+    return "RegisterReport", [argument for value in values for argument in ("-args", value)]
+
+
+def register(digest, summary=None):
+    registration_args(digest, summary)
     token = os.environ.get("REALMPROOF_ONYX_SIGNER_TOKEN")
     if token is None:
-        return register_local(digest)
+        return register_local(digest, summary) if summary is not None else register_local(digest)
     if not re.fullmatch(TOKEN_PATTERN, token) or not os.environ.get("REALMPROOF_ONYX_RPC_RELAY", "").strip():
         raise SignerError("The private Onyx signer is not configured correctly.")
+    payload = {"digest": digest}
+    if summary is not None:
+        payload["summary"] = summary
     request = Request(
         chain.rpc_endpoint("testnet") + SIGNER_PATH,
-        data=json.dumps({"digest": digest}).encode(),
+        data=json.dumps(payload).encode(),
         headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
     )
     try:
@@ -62,7 +88,9 @@ def register(digest):
         raise SignerError("The private Onyx signer is unavailable.") from exc
 
 
-def register_local(digest):
+def register_local(digest, summary=None):
+    function, args = registration_args(digest, summary)
+    realm, _ = chain.evidence_registry()
     home = os.environ.get("REALMPROOF_ONYX_KEY_HOME")
     key = os.environ.get("REALMPROOF_ONYX_KEY_NAME")
     password_file = os.environ.get("REALMPROOF_ONYX_PASSWORD_FILE")
@@ -92,11 +120,12 @@ def register_local(digest):
 
             chain_id = chain.NETWORKS["testnet"][0]
             rpc_url = chain.rpc_endpoint("testnet")
+            gas_wanted, gas_fee = ("10000000", "10000ugnot") if summary is not None else ("3000000", "3000ugnot")
             result = subprocess.run(
                 [binary, "maketx", "call", "-home", home, "-insecure-password-stdin",
-                 "-pkgpath", chain.ONYX_EVIDENCE_REALM, "-func", "RegisterEvidence",
-                 "-args", digest, "-chainid", chain_id, "-remote", rpc_url,
-                 "-gas-fee", "3000ugnot", "-gas-wanted", "3000000",
+                 "-pkgpath", realm, "-func", function,
+                 *args, "-chainid", chain_id, "-remote", rpc_url,
+                 "-gas-fee", gas_fee, "-gas-wanted", gas_wanted,
                  "-simulate", "test", "-broadcast=true", key],
                 input=password + b"\n", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=15, check=False,

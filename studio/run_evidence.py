@@ -3,6 +3,8 @@
 import hashlib
 import json
 
+from .services import evaluate
+
 
 def evidence_document(run):
     if run.execution_status != "local_gno" or run.status not in {"passed", "failed", "inconclusive"}:
@@ -28,3 +30,17 @@ def evidence_document(run):
         report, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
     ).encode("utf-8")
     return payload, hashlib.sha256(payload).hexdigest()
+
+
+def public_summary(payload):
+    """Select public fields from the exact bytes committed by the registry."""
+    report = json.loads(payload)
+    expected = report["expected"]
+    result = evaluate(expected, report["observed"])
+    total = len(result.evidence.get("compared_fields", []))
+    return {
+        "source": report["source"]["source_sha256"],
+        "verdict": report["verdict"],
+        "matched": total - len(result.evidence.get("mismatches", {})),
+        "total": total,
+    }
