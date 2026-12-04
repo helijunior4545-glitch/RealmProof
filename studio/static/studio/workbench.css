@@ -430,6 +430,13 @@
 @keyframes wb-enter { from { opacity: .65; transform: translateY(4px); } }
 @keyframes wb-spin { to { transform: rotate(360deg); } }
 
+.wb .wb-publish-consent {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: .5rem;
+}
+.wb .wb-publish-consent input { min-height: auto; width: 1rem; margin: .16rem 0 0; }
+
 .wb-observed-value, .wb-assertion-mark { display: inline-block; }
 .wb-assertions tr[data-match="true"] .wb-observed-value { color: var(--wb-cyan); }
 .wb-terminal-status { min-width: 0; overflow-wrap: anywhere; }

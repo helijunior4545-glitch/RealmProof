@@ -221,7 +221,7 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
-  const confirmation = useRef<HTMLDialogElement>(null);
+  const [publishValues, setPublishValues] = useState(false);
   const [showSeal, setShowSeal] = useState(false);
   const operation = useRef<AbortController | null>(null);
 
@@ -248,10 +248,8 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
     }
   }
 
-  const requiresConfirmation = run.publicReport && canWrite && !pending;
-
-  async function registerOrCheck(publishValues = false) {
-    if (operation.current || !run.onyx || registered || (requiresConfirmation && !publishValues)) return;
+  async function registerOrCheck() {
+    if (operation.current || !run.onyx) return;
     const lookup = run.onyx;
     const controller = new AbortController();
     operation.current = controller;
@@ -299,6 +297,10 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
         {registered ? "Registered on Onyx" : pending ? "Awaiting confirmation" : busy ? "Contacting Onyx" : "Unconfirmed"}
       </span>
     </div>
+    {run.publicReport && canWrite && !registered && !pending && <label className="wb-publish-consent">
+      <input type="checkbox" checked={publishValues} onChange={event => setPublishValues(event.target.checked)} disabled={busy} />
+      <span>Publish the expected and observed values permanently on Onyx. Check the result for sensitive data before publishing.</span>
+    </label>}
     <div className="wb-evidence-digest">
       <div><span>Report SHA-256</span><code>{run.digest}</code></div>
       <button type="button" onClick={() => void copyDigest()}>{copyStatus === "Hash copied" ? copyStatus : "Copy hash"}</button>
@@ -307,25 +309,12 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
     <div className="wb-actions">
       {registered ? (
         <a className="wb-primary wb-evidence-action" href={registration.url} target="_blank" rel="noopener noreferrer">{registration.reportRegistry ? "Open public report on Gno ↗" : "Look up this hash on Onyx ↗"}</a>
-      ) : <button type="button" className="wb-primary" disabled={busy} aria-busy={busy}
-        aria-haspopup={requiresConfirmation ? "dialog" : undefined}
-        onClick={() => requiresConfirmation ? confirmation.current?.showModal() : void registerOrCheck()}>
+      ) : <button type="button" className="wb-primary" disabled={busy || (run.publicReport && canWrite && !pending && !publishValues)} aria-busy={busy} onClick={() => void registerOrCheck()}>
         {busy ? "Working…" : pending || !canWrite ? "Check registration" : run.publicReport ? "Publish run on Gno" : "Register on Onyx"}
       </button>}
       {run.download && <a className="wb-evidence-action" href={run.download}>Download JSON</a>}
     </div>
     <span role="status" className={feedback ? "wb-evidence-feedback" : "wb-silent"}>{feedback}</span>
-    <dialog className="wb-dialog" ref={confirmation} aria-labelledby="wb-publish-title" aria-describedby="wb-publish-description">
-      <h2 id="wb-publish-title">Publish test results?</h2>
-      <p id="wb-publish-description">The expected and observed values will be public and permanent on Onyx.</p>
-      <div className="wb-actions">
-        <form method="dialog"><button autoFocus>Cancel</button></form>
-        <button type="button" className="wb-primary" onClick={() => {
-          confirmation.current?.close();
-          void registerOrCheck(true);
-        }}>Publish values</button>
-      </div>
-    </dialog>
   </section>;
 }
 
