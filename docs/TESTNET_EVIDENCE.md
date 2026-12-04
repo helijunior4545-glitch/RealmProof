@@ -246,6 +246,29 @@ The timer should be active and the first INPUT rule should carry the
 
 ## Public execution reports
 
+From the repository root, simulate deployment with the Studio's existing,
+funded Onyx signing key:
+
+```bash
+bash tools/deploy_onyx_report.sh /path/to/keybase realmproof-onyx
+```
+
+Use a compatible `gnokey`, Bash, curl and Python 3. The script uses the
+checkout's realm source and checks that the RPC is synchronized on `onyx-1`.
+Review the displayed simulation results, then deploy:
+
+```bash
+bash tools/deploy_onyx_report.sh --deploy /path/to/keybase realmproof-onyx
+```
+
+Type `PUBLICAR` at the prompt to broadcast. The script prints the public link
+and `REALMPROOF_ONYX_REPORT_REALM` after checking the deployed source and
+rendered page. You can rerun it without `--deploy` to check an existing realm.
+The default version is `v3`. Set `REALMPROOF_REALM_VERSION` to an unused version
+if that path already contains different code. You can omit the two key
+arguments when `REALMPROOF_ONYX_KEY_HOME` and `REALMPROOF_ONYX_KEY_NAME` are set
+in your shell.
+
 Deploy the updated `realms/verification` package at a new, versioned Onyx
 realm path such as `gno.land/r/<publisher-address>/verification/v3`. Deploy
 with the same dedicated key that will publish reports from Studio. The realm
