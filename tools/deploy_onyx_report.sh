@@ -64,7 +64,7 @@ verify_realm() {
   local source_reply rendered
   source_reply=$(gnokey query vm/qfile -remote "$rpc" -data "$realm/verification.gno" 2>/dev/null) || return 1
   [[ "${source_reply#*$'\ndata: '}" == "$(cat "$source_file")" ]] || return 2
-  rendered=$(gnokey query vm/qrender -remote "$rpc" -data "$realm" 2>/dev/null) || return 1
+  rendered=$(gnokey query vm/qrender -remote "$rpc" -data "$realm:" 2>/dev/null) || return 1
   [[ "$rendered" == *"# RealmProof Evidence Registry"* ]]
 }
 
