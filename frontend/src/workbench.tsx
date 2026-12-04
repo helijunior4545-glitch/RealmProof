@@ -170,20 +170,26 @@ function Configuration({ scenario, writable, busy, arrow, submit }: {
   </>;
 }
 
-function Assertions({ run }: { run: Run }) {
+function Assertions({ run, reveal }: { run: Run; reveal: boolean }) {
   const keys = Object.keys(run.expected);
   if (!keys.length) return <p>This run has no saved assertions.</p>;
-  return <section className="wb-assertions" aria-labelledby="wb-assertions-title">
+  const evaluated = run.status === "passed" || run.status === "failed";
+  return <section className="wb-assertions" data-reveal={reveal && evaluated} aria-labelledby="wb-assertions-title">
     <h3 id="wb-assertions-title">Assertions</h3>
     <div className="wb-table-wrap" tabIndex={0} role="region" aria-label="Assertion results">
     <table><thead><tr><th>Assertion</th><th>Expected</th><th>Observed</th><th>Result</th></tr></thead>
-      <tbody>{keys.map(key => {
+      <tbody>{keys.map((key, index) => {
         const observed = run.observed[key];
         const mismatch = Object.hasOwn(run.mismatches, key);
-        return <tr key={key}><th scope="row">{fieldNames[key] ?? key}</th>
-          <td><code>{display(run.expected[key])}</code></td><td><code>{display(observed)}</code></td>
-          <td>{(run.status === "pending" || run.status === "error") ? "—" :
-            <span className={mismatch ? "wb-negative" : "wb-positive"}><i aria-hidden="true">{mismatch ? "×" : "✓"}</i>{mismatch ? "Mismatch" : "Match"}</span>}</td>
+        const delay = Math.min(index, 5) * 55;
+        return <tr key={key} data-match={evaluated && !mismatch}><th scope="row">{fieldNames[key] ?? key}</th>
+          <td><code>{display(run.expected[key])}</code></td>
+          <td><code className="wb-observed-value" style={{ animationDelay: `${delay}ms` }}>{display(observed)}</code></td>
+          <td>{!evaluated ? "—" :
+            <span className={mismatch ? "wb-negative" : "wb-positive"}>
+              <i className="wb-assertion-mark" style={{ animationDelay: `${delay + 70}ms` }} aria-hidden="true">{mismatch ? "×" : "✓"}</i>
+              {mismatch ? "Mismatch" : "Match"}
+            </span>}</td>
         </tr>;
       })}</tbody>
     </table>
@@ -216,6 +222,7 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
   const [feedback, setFeedback] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
   const [publishValues, setPublishValues] = useState(false);
+  const [showSeal, setShowSeal] = useState(false);
   const operation = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -266,6 +273,7 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
       setRegistration(result);
       if (result.registered) {
         setPending(false);
+        setShowSeal(true);
         setFeedback("Registration confirmed on Onyx.");
       } else if (submit) {
         setFeedback("Confirmation is pending. Check again shortly.");
@@ -281,11 +289,12 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
     }
   }
 
-  return <section className="wb-subpanel wb-evidence-links" aria-labelledby="wb-onyx-title">
+  return <section className="wb-subpanel wb-evidence-links" data-confirmed={!!registered}
+    data-seal={showSeal} aria-labelledby="wb-onyx-title">
     <div className="wb-evidence-heading">
       <h3 id="wb-onyx-title">Evidence on Onyx</h3>
       <span className="wb-verdict" data-status={registered ? "passed" : undefined}>
-        {registered ? "Registered on Onyx" : pending ? "Awaiting confirmation" : "Unconfirmed"}
+        {registered ? "Registered on Onyx" : pending ? "Awaiting confirmation" : busy ? "Contacting Onyx" : "Unconfirmed"}
       </span>
     </div>
     {run.publicReport && canWrite && !registered && !pending && <label className="wb-publish-consent">
@@ -309,7 +318,7 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
   </section>;
 }
 
-function Result({ run, showTerminal, csrf, canWrite }: { run: Run; showTerminal: () => void; csrf: string; canWrite: boolean }) {
+function Result({ run, reveal, showTerminal, csrf, canWrite }: { run: Run; reveal: boolean; showTerminal: () => void; csrf: string; canWrite: boolean }) {
   const details = useRef<HTMLDialogElement>(null);
   const outcome = run.execution === "local_gno" && (run.observed.status === "success" || run.observed.status === "rejected")
     ? (run.observed.status === "success" ? "Transfer accepted" : "Transfer rejected") : null;
@@ -333,7 +342,7 @@ function Result({ run, showTerminal, csrf, canWrite }: { run: Run; showTerminal:
       {evaluated && <meter min={0} max={total} value={matched} aria-label="Matched assertions" />}
     </header>
     {run.reason && run.status !== "passed" && <p>{run.reason}</p>}
-    <Assertions run={run} />
+    <Assertions run={run} reveal={reveal} />
     {run.execution === "local_gno" && <details className="wb-subpanel wb-execution-record">
       <summary>Execution record</summary>
       <div className="wb-execution-fields">
@@ -412,6 +421,7 @@ function Workbench({ data, csrf }: { data: WorkbenchData; csrf: string }) {
   const terminalDock = useRef<HTMLDivElement>(null);
   const [terminalOpen, setTerminalOpen] = useState(!data.guidedDemo);
   const [terminalExpanded, setTerminalExpanded] = useState(false);
+  const [revealRun, setRevealRun] = useState("");
   const [executing, setExecuting] = useState("");
   const [liveOutput, setLiveOutput] = useState("");
   const [liveStage, setLiveStage] = useState("");
@@ -434,7 +444,10 @@ function Workbench({ data, csrf }: { data: WorkbenchData; csrf: string }) {
   const visible = data.scenarios.filter(item => `${item.name} ${item.family}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   useEffect(() => {
-    const restore = () => setSelection(readSelection({ ...data, runs }));
+    const restore = () => {
+      setSelection(readSelection({ ...data, runs }));
+      setRevealRun("");
+    };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, [data, runs]);
@@ -468,6 +481,7 @@ function Workbench({ data, csrf }: { data: WorkbenchData; csrf: string }) {
     else url.searchParams.delete("run");
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setSelection({ tab, scenario: scenarioId, run: runId });
+    setRevealRun("");
     setNotice("");
   }
 
@@ -481,10 +495,6 @@ function Workbench({ data, csrf }: { data: WorkbenchData; csrf: string }) {
       setLiveOutput("");
       setLiveStage(live ? "Connecting to Gno runner" : "Evaluating supplied evidence");
       setExecuting(runRequest.name);
-      if (!guide) {
-        setTerminalOpen(true);
-        requestAnimationFrame(() => terminalDock.current?.scrollIntoView({ block: "nearest" }));
-      }
     }
     setError("");
     setNotice("");
@@ -518,6 +528,7 @@ function Workbench({ data, csrf }: { data: WorkbenchData; csrf: string }) {
           navigate("Compare", run.scenario, run.id);
         } else {
           navigate("Result", run.scenario, run.id);
+          setRevealRun(run.id);
         }
         setNotice("Run recorded.");
       }
@@ -644,7 +655,7 @@ function Workbench({ data, csrf }: { data: WorkbenchData; csrf: string }) {
         <div hidden={selection.tab !== "Configure"}>{scenario ?
           <Configuration key={scenario.id} scenario={scenario} writable={data.canWrite} busy={busy} arrow={data.icons["arrow-right"]} submit={request} /> :
           <p className="wb-empty">Create a scenario to start testing.</p>}</div>
-        {selection.tab === "Result" && (result ? <Result key={result.id} run={result} showTerminal={showTerminal} csrf={csrf} canWrite={data.canWrite} /> :
+        {selection.tab === "Result" && (result ? <Result key={result.id} run={result} reveal={result.id === revealRun} showTerminal={showTerminal} csrf={csrf} canWrite={data.canWrite} /> :
           <p className="wb-empty">Run the selected scenario to see its verdict and evidence.</p>)}
         {selection.tab === "Compare" && <Compare key={demoPair?.join(":")} runs={runs} pair={demoPair} />}
         {selection.tab === "History" && <>

@@ -436,3 +436,35 @@
   gap: .5rem;
 }
 .wb .wb-publish-consent input { min-height: auto; width: 1rem; margin: .16rem 0 0; }
+
+.wb-observed-value, .wb-assertion-mark { display: inline-block; }
+.wb-assertions tr[data-match="true"] .wb-observed-value { color: var(--wb-cyan); }
+.wb-terminal-status { min-width: 0; overflow-wrap: anywhere; }
+.wb-evidence-links {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--wb-surface);
+}
+.wb-evidence-links[data-confirmed="true"] { border-color: #548072; }
+@media (prefers-reduced-motion: no-preference) {
+  .wb-assertions[data-reveal="true"] :is(.wb-observed-value, .wb-assertion-mark) {
+    animation: wb-value-arrive 220ms var(--rp-feedback-ease) backwards;
+  }
+  .wb-evidence-links[data-seal="true"]::after {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    content: "";
+    background: linear-gradient(105deg, transparent 22%, var(--rp-studio-aura) 50%, transparent 75%);
+    animation: wb-evidence-seal 620ms var(--rp-feedback-ease) both;
+  }
+}
+@keyframes wb-value-arrive {
+  from { opacity: 0; transform: translateY(3px); }
+}
+@keyframes wb-evidence-seal {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
