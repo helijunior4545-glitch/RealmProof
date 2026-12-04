@@ -40,10 +40,10 @@ class OnyxSignerTests(SimpleTestCase):
 
     def test_report_submission_uses_configured_registry_and_summary(self):
         realm = onyx_signer.chain.ONYX_EVIDENCE_REALM + "/v2"
-        summary = {"source": "b" * 64, "verdict": "failed", "matched": 2, "total": 3}
+        summary = {"source": "b" * 64, "verdict": "failed", "matched": 2, "total": 3, "values": '{"observed":{"balance":100}}'}
         with patch.dict("os.environ", {"REALMPROOF_ONYX_REPORT_REALM": realm}):
             function, arguments = onyx_signer.registration_args("a" * 64, summary)
-            self.assertEqual(function, "RegisterReport")
-            self.assertEqual(arguments[1::2], ["a" * 64, "b" * 64, "failed", "2", "3"])
+            self.assertEqual(function, "RegisterDetailedReport")
+            self.assertEqual(arguments[1::2], ["a" * 64, "b" * 64, "failed", "2", "3", summary["values"]])
             with self.assertRaises(onyx_signer.SignerError):
                 onyx_signer.registration_args("a" * 64, {**summary, "verdict": "passed"})

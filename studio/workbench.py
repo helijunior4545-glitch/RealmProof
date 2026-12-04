@@ -125,6 +125,8 @@ def onyx_evidence(request, slug, project_id, run_id):
         realm, report_registry = chain.evidence_registry()
         payload, digest = commitment
         if submit and report_registry:
+            if request.headers.get("X-RealmProof-Publish-Values") != "true":
+                return JsonResponse({"error": "Confirm that the result values can be published publicly."}, status=400)
             registered = onyx_signer.register(digest, public_summary(payload))
         else:
             registered = onyx_signer.register(digest) if submit else chain.evidence_registered(digest)

@@ -12,6 +12,7 @@ type report struct {
 	matched   int
 	total     int
 	publisher address
+	values    string
 }
 
 var reportPublisher = unsafe.OriginCaller()
@@ -48,6 +49,17 @@ func RegisterEvidence(_ realm, hash string) int {
 
 // RegisterReport stores the publisher's summary of a local Gno execution.
 func RegisterReport(_ realm, hash, source, verdict string, matched, total int) {
+	registerReport(hash, source, verdict, matched, total, "")
+}
+
+func RegisterDetailedReport(_ realm, hash, source, verdict string, matched, total int, values string) {
+	if len(values) == 0 || len(values) > 8192 || strings.Contains(values, "\x00") {
+		panic("invalid result values")
+	}
+	registerReport(hash, source, verdict, matched, total, values)
+}
+
+func registerReport(hash, source, verdict string, matched, total int, values string) {
 	if unsafe.OriginCaller() != reportPublisher {
 		panic("execution reports require the registry publisher")
 	}
@@ -65,13 +77,19 @@ func RegisterReport(_ realm, hash, source, verdict string, matched, total int) {
 		panic("verdict does not match assertion counts")
 	}
 	// A digest-only registration cannot prevent a later report publication.
-	if _, exists := reports[hash]; exists {
-		panic("execution report already registered")
+	if entry, exists := reports[hash]; exists {
+		if values == "" || entry.values != "" || entry.source != source ||
+			entry.verdict != verdict || entry.matched != matched || entry.total != total {
+			panic("execution report already registered")
+		}
+		entry.values = values
+		reports[hash] = entry
+		return
 	}
 	if !submitted[hash] {
 		record(hash)
 	}
-	reports[hash] = report{source, verdict, matched, total, reportPublisher}
+	reports[hash] = report{source, verdict, matched, total, reportPublisher, values}
 	reportDigests = append(reportDigests, hash)
 }
 
@@ -94,14 +112,19 @@ func Render(path string) string {
 		if !exists {
 			return heading + digest
 		}
-		return heading + "## Execution report\n\n" +
+		output := heading + "## Execution report\n\n" +
 			"- Verdict: **" + entry.verdict + "**\n" +
 			"- Assertions matched: " + strconv.Itoa(entry.matched) + " of " + strconv.Itoa(entry.total) + "\n" +
 			"- Execution: local Gno\n" +
 			"- Source SHA-256: `" + entry.source + "`\n" +
 			"- Publisher: `" + string(entry.publisher) + "`\n\n" +
-			digest + "\n" +
-			"Compute SHA-256 over the original JSON report and compare it with the registered digest. " +
+			digest + "\n"
+		if entry.values != "" {
+			// Indent every line so publisher data renders as literal Markdown code.
+			normalized := strings.ReplaceAll(strings.ReplaceAll(entry.values, "\r\n", "\n"), "\r", "\n")
+			output += "### Expected and observed values\n\n    " + strings.ReplaceAll(normalized, "\n", "\n    ") + "\n\n"
+		}
+		return output + "Compute SHA-256 over the original JSON report and compare it with the registered digest. " +
 			"The summary is the publisher's account of the off-chain execution.\n"
 	}
 	output := heading + "Registered evidence hashes: " + strconv.Itoa(submissionCount) + "\n\n"

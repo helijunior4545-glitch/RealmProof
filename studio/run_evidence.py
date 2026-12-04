@@ -36,11 +36,22 @@ def public_summary(payload):
     """Select public fields from the exact bytes committed by the registry."""
     report = json.loads(payload)
     expected = report["expected"]
-    result = evaluate(expected, report["observed"])
-    total = len(result.evidence.get("compared_fields", []))
+    observed = report["observed"]
+    result = evaluate(expected, observed)
+    compared = result.evidence.get("compared_fields", [])
+    mismatches = result.evidence.get("mismatches", {})
+    values = {
+        "expected": expected,
+        "observed": observed,
+        "assertions": {
+            key: ("missing" if key not in observed else "mismatch" if key in mismatches else "match")
+            for key in compared
+        },
+    }
     return {
         "source": report["source"]["source_sha256"],
         "verdict": report["verdict"],
-        "matched": total - len(result.evidence.get("mismatches", {})),
-        "total": total,
+        "matched": len(compared) - len(mismatches),
+        "total": len(compared),
+        "values": json.dumps(values, indent=2),
     }

@@ -177,7 +177,7 @@ def evidence_registered(digest):
         raise ChainError("Unexpected evidence lookup response.") from exc
     lines = rendered.splitlines()
     if f"Registered evidence digest: `{digest}`" in lines:
-        return not report_registry or "## Execution report" in lines
+        return not report_registry or "### Expected and observed values" in lines
     if "Evidence digest not found." in lines:
         return False
     raise ChainError("Unexpected evidence registry content.")

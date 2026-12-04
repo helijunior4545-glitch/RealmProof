@@ -28,6 +28,8 @@ func TestPublicReport(cur realm, t *testing.T) {
 	RegisterEvidence(cross(cur), hash)
 	before := Count()
 	RegisterReport(cross(cur), hash, source, "failed", 2, 3)
+	RegisterDetailedReport(cross(cur), hash, source, "failed", 2, 3,
+		"{\n  \"expected\": 100,\n  \"observed\": 95\n}\n# not a heading")
 	if Count() != before {
 		t.Fatal("report must reuse the existing digest registration")
 	}
@@ -35,6 +37,7 @@ func TestPublicReport(cur realm, t *testing.T) {
 	for _, expected := range []string{
 		"## Execution report", "Verdict: **failed**", "Assertions matched: 2 of 3",
 		"Execution: local Gno", "Publisher:", source, hash,
+		"### Expected and observed values", `"expected": 100`, `"observed": 95`, "\n    # not a heading",
 	} {
 		if !strings.Contains(page, expected) {
 			t.Fatalf("missing report field: %s", expected)
@@ -43,4 +46,10 @@ func TestPublicReport(cur realm, t *testing.T) {
 	if !strings.Contains(Render(""), ":"+hash) {
 		t.Fatal("report missing from registry index")
 	}
+}
+
+func TestDetailedReportAtSizeLimit(cur realm, t *testing.T) {
+	hash := "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+	source := "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	RegisterDetailedReport(cross(cur), hash, source, "passed", 1, 1, strings.Repeat("x", 8192))
 }

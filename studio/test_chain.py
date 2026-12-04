@@ -86,7 +86,8 @@ class ChainTests(SimpleTestCase):
         commitment = f"Registered evidence digest: `{digest}`"
         realm = chain.ONYX_EVIDENCE_REALM + "/v2"
         with patch.dict("os.environ", {"REALMPROOF_ONYX_REPORT_REALM": realm}):
-            for page, confirmed in ((commitment, False), ("## Execution report\n" + commitment, True)):
+            for page, confirmed in ((commitment, False), ("## Execution report\n" + commitment, False),
+                                    ("### Expected and observed values\n" + commitment, True)):
                 rpc.return_value = {"response": {"ResponseBase": {
                     "Error": None, "Data": base64.b64encode(page.encode()).decode(),
                 }}}

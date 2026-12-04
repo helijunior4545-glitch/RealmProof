@@ -41,11 +41,18 @@ class DemoExecutionTests(TestCase):
         realm = ONYX_EVIDENCE_REALM + "/v2"
         with patch.dict("os.environ", {"REALMPROOF_ONYX_REPORT_REALM": realm}):
             with patch("studio.workbench.onyx_signer.register", return_value=False) as register:
-                pending = self.client.post(onyx)
+                self.assertEqual(self.client.post(onyx).status_code, 400)
+                register.assert_not_called()
+                pending = self.client.post(onyx, headers={"X-RealmProof-Publish-Values": "true"})
                 self.assertEqual(pending.status_code, 202)
-                register.assert_called_once_with(digest, {
-                    "source": "a" * 64, "verdict": "passed", "matched": 3, "total": 3,
-                })
+                register.assert_called_once()
+                submitted_digest, summary = register.call_args.args
+                self.assertEqual(submitted_digest, digest)
+                published_values = json.loads(summary.pop("values"))
+                self.assertEqual(summary, {"source": "a" * 64, "verdict": "passed", "matched": 3, "total": 3})
+                self.assertEqual(published_values["expected"], run.expected_snapshot)
+                self.assertEqual(published_values["observed"], run.observed)
+                self.assertEqual(published_values["assertions"], dict.fromkeys(run.expected_snapshot, "match"))
             with patch("studio.workbench.chain.evidence_registered", return_value=True):
                 published = self.client.get(onyx)
             self.assertEqual(published.json(), {

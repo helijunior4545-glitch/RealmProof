@@ -27,6 +27,7 @@ class SignerError(RuntimeError):
 TOKEN_PATTERN = r"[0-9a-f]{64}"
 DIGEST_PATTERN = r"[0-9a-f]{64}"
 SIGNER_PATH = "/realmproof/register"
+MAX_PUBLIC_VALUES_BYTES = 8192
 
 
 def registration_args(digest, summary):
@@ -37,7 +38,7 @@ def registration_args(digest, summary):
         return "RegisterEvidence", ["-args", digest]
     if (
         not report_registry or not isinstance(summary, dict)
-        or set(summary) != {"source", "verdict", "matched", "total"}
+        or set(summary) != {"source", "verdict", "matched", "total", "values"}
         or not isinstance(summary["source"], str)
         or not re.fullmatch(DIGEST_PATTERN, summary["source"])
         or summary["verdict"] not in ("passed", "failed", "inconclusive")
@@ -49,8 +50,13 @@ def registration_args(digest, summary):
         )
     ):
         raise SignerError("Invalid evidence summary for the configured registry.", 400)
-    values = (digest, summary["source"], summary["verdict"], str(summary["matched"]), str(summary["total"]))
-    return "RegisterReport", [argument for value in values for argument in ("-args", value)]
+    details = summary["values"]
+    if not isinstance(details, str) or not details or "\x00" in details:
+        raise SignerError("The report has invalid result values.", 400)
+    if len(details.encode("utf-8")) > MAX_PUBLIC_VALUES_BYTES:
+        raise SignerError("The report exceeds the on-chain limit. Download the complete JSON instead.", 413)
+    values = (digest, summary["source"], summary["verdict"], str(summary["matched"]), str(summary["total"]), details)
+    return "RegisterDetailedReport", [argument for value in values for argument in ("-args", value)]
 
 
 def register(digest, summary=None):
@@ -120,7 +126,8 @@ def register_local(digest, summary=None):
 
             chain_id = chain.NETWORKS["testnet"][0]
             rpc_url = chain.rpc_endpoint("testnet")
-            gas_wanted, gas_fee = ("10000000", "10000ugnot") if summary is not None else ("3000000", "3000ugnot")
+            # Detailed reports write up to 8 KiB into realm storage.
+            gas_wanted, gas_fee = ("50000000", "50000ugnot") if summary is not None else ("3000000", "3000ugnot")
             result = subprocess.run(
                 [binary, "maketx", "call", "-home", home, "-insecure-password-stdin",
                  "-pkgpath", realm, "-func", function,

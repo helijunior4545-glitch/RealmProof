@@ -192,10 +192,13 @@ function Assertions({ run }: { run: Run }) {
 }
 
 type OnyxRegistration = { registered: boolean; url: string; reportRegistry: boolean };
-async function lookupOnyx(url: string, signal: AbortSignal, csrf?: string): Promise<OnyxRegistration> {
+async function lookupOnyx(url: string, signal: AbortSignal, csrf?: string, publishValues = false): Promise<OnyxRegistration> {
   const response = await fetch(url, {
     signal, redirect: "error",
-    ...(csrf ? { method: "POST", headers: { "X-CSRFToken": csrf } } : {}),
+    ...(csrf ? {
+      method: "POST",
+      headers: { "X-CSRFToken": csrf, ...(publishValues ? { "X-RealmProof-Publish-Values": "true" } : {}) },
+    } : {}),
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || typeof result?.registered !== "boolean" ||
@@ -212,6 +215,7 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
+  const [publishValues, setPublishValues] = useState(false);
   const operation = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -247,7 +251,7 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
     setBusy(true);
     setFeedback(submit ? "Submitting evidence to Onyx…" : "Checking the Onyx registry…");
     try {
-      let result = await lookupOnyx(lookup, signal, submit ? csrf : undefined);
+      let result = await lookupOnyx(lookup, signal, submit ? csrf : undefined, publishValues);
       if (signal.aborted) return;
       if (submit && !result.registered) {
         setPending(true);
@@ -284,7 +288,10 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
         {registered ? "Registered on Onyx" : pending ? "Awaiting confirmation" : "Unconfirmed"}
       </span>
     </div>
-    {run.publicReport && <p>The public report includes the verdict, assertion counts, source fingerprint, and report hash. Download the JSON to share the full evidence.</p>}
+    {run.publicReport && canWrite && !registered && !pending && <label className="wb-publish-consent">
+      <input type="checkbox" checked={publishValues} onChange={event => setPublishValues(event.target.checked)} disabled={busy} />
+      <span>Publish the expected and observed values permanently on Onyx. Check the result for sensitive data before publishing.</span>
+    </label>}
     <div className="wb-evidence-digest">
       <div><span>Report SHA-256</span><code>{run.digest}</code></div>
       <button type="button" onClick={() => void copyDigest()}>{copyStatus === "Hash copied" ? copyStatus : "Copy hash"}</button>
@@ -293,7 +300,7 @@ function EvidenceLinks({ run, csrf, canWrite }: { run: Run; csrf: string; canWri
     <div className="wb-actions">
       {registered ? (
         <a className="wb-primary wb-evidence-action" href={registration.url} target="_blank" rel="noopener noreferrer">{registration.reportRegistry ? "Open public report on Gno ↗" : "Look up this hash on Onyx ↗"}</a>
-      ) : <button type="button" className="wb-primary" disabled={busy} aria-busy={busy} onClick={() => void registerOrCheck()}>
+      ) : <button type="button" className="wb-primary" disabled={busy || (run.publicReport && canWrite && !pending && !publishValues)} aria-busy={busy} onClick={() => void registerOrCheck()}>
         {busy ? "Working…" : pending || !canWrite ? "Check registration" : run.publicReport ? "Publish run on Gno" : "Register on Onyx"}
       </button>}
       {run.download && <a className="wb-evidence-action" href={run.download}>Download JSON</a>}

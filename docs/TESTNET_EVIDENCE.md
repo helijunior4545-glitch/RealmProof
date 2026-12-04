@@ -247,7 +247,7 @@ The timer should be active and the first INPUT rule should carry the
 ## Public execution reports
 
 Deploy the updated `realms/verification` package at a new, versioned Onyx
-realm path such as `gno.land/r/<publisher-address>/verification/v2`. Deploy
+realm path such as `gno.land/r/<publisher-address>/verification/v3`. Deploy
 with the same dedicated key that will publish reports from Studio. The realm
 authorizes that deployer to publish summaries, while digest-only registration
 remains open.
@@ -258,12 +258,14 @@ using the original digest-only registry. Historical registrations remain
 available at their original links. Publish a run again if you want its summary
 to appear in the new registry.
 
-The Workbench publishes the report digest, source fingerprint, verdict and
-assertion counts. The realm records the address that submitted the transaction,
+After the editor confirms public disclosure, the Workbench publishes the
+report digest, source fingerprint, verdict, assertion counts, all expected and
+observed result values, and each assertion's outcome. These fields come from
+the exact JSON committed by the digest. The values are limited to 8 KiB on-chain.
+For larger results the Workbench reports the limit and offers the full JSON. The realm records the address that submitted the transaction,
 which is the operator's signer when publishing from Studio. It exposes the
 summary at the realm's `:<digest>` route and lists recent reports on its home
 page. The original JSON remains downloadable from Studio by members with
 access to the run. A publisher can share that file separately for anyone to
-verify against the digest. Raw inputs, outputs and console logs stay out of the
-on-chain summary. The registry records the publisher's account of a local Gno
+verify against the digest. Raw inputs and console logs stay out of the on-chain report. The registry records the publisher's account of a local Gno
 run and commits to the JSON bytes.
