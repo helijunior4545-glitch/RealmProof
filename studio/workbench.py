@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 from subprocess import TimeoutExpired
 from threading import BoundedSemaphore
 from uuid import UUID
@@ -19,7 +18,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from . import chain, network_experiments, onyx_signer
 from .engine import stream_execution, transfer_files
 from .models import Project, Scenario, TestRun
-from .run_evidence import evidence_document, public_summary
+from .run_evidence import evidence_document
 from .services import parse_json_object, record_evaluation
 from .suites import queue_transfer_suite
 from .views import WRITE_ROLES, audit, execute_local_scenario, membership_for, record_local_error
@@ -51,7 +50,6 @@ def run_data(run, slug):
         "mismatches": (run.evidence.get("assertions") or {}).get("mismatches", {}),
         "duration": (run.evidence.get("source") or {}).get("duration_ms"),
         "digest": commitment[1] if commitment else None,
-        "publicReport": bool(os.environ.get("REALMPROOF_ONYX_REPORT_REALM", "").strip()),
         "onyx": reverse("studio:workbench_onyx", args=[slug, run.scenario.project_id, run.pk]) if commitment else None,
         "console": reverse("studio:workbench_console", args=[slug, run.scenario.project_id, run.pk]),
         "report": reverse("studio:run_detail", args=[slug, run.pk]),
@@ -122,23 +120,12 @@ def onyx_evidence(request, slug, project_id, run_id):
     if commitment is None:
         return JsonResponse({"error": "Evidence is unavailable."}, status=404)
     try:
-        realm, report_registry = chain.evidence_registry()
-        payload, digest = commitment
-        if submit and report_registry:
-            if request.headers.get("X-RealmProof-Publish-Values") != "true":
-                return JsonResponse({"error": "Confirm that the result values can be published publicly."}, status=400)
-            registered = onyx_signer.register(digest, public_summary(payload))
-        else:
-            registered = onyx_signer.register(digest) if submit else chain.evidence_registered(digest)
+        registered = onyx_signer.register(commitment[1]) if submit else chain.evidence_registered(commitment[1])
     except onyx_signer.SignerError as exc:
         return JsonResponse({"error": str(exc)}, status=exc.status)
     except chain.ChainError:
         return JsonResponse({"error": "Onyx lookup is temporarily unavailable."}, status=503)
-    return JsonResponse({
-        "registered": registered,
-        "url": f"https://onyx.testnets.gno.land/{realm.removeprefix('gno.land/')}:{digest}",
-        "reportRegistry": report_registry,
-    }, status=202 if submit and not registered else 200)
+    return JsonResponse({"registered": registered}, status=202 if submit and not registered else 200)
 
 
 @login_required

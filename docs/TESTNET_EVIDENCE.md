@@ -15,7 +15,7 @@ and balance before signing.
 3. Test the package locally from `realms/verification` with `gno test -v .`.
 
 The generated JSON contains the run ID, inputs, expected and observed values,
-verdict, and source and test harness fingerprints. The original registry stores the digest
+verdict, and source and test harness fingerprints. The realm stores the digest
 alone. Keep the JSON to independently reproduce the digest.
 
 ## Register from the Workbench
@@ -243,52 +243,3 @@ iptables -w -S INPUT 1
 The timer should be active and the first INPUT rule should carry the
 `realmproof-onyx-relay` comment. From the RealmProof container, check
 `studio.chain.status("testnet")` before testing a new registration.
-
-## Public execution reports
-
-From the repository root, simulate deployment with the Studio's existing,
-funded Onyx signing key:
-
-```bash
-bash tools/deploy_onyx_report.sh /path/to/keybase realmproof-onyx
-```
-
-Use a compatible `gnokey`, Bash, curl and Python 3. The script uses the
-checkout's realm source and checks that the RPC is synchronized on `onyx-1`.
-Review the displayed simulation results, then deploy:
-
-```bash
-bash tools/deploy_onyx_report.sh --deploy /path/to/keybase realmproof-onyx
-```
-
-Type `PUBLICAR` at the prompt to broadcast. The script prints the public link
-and `REALMPROOF_ONYX_REPORT_REALM` after checking the deployed source and
-rendered page. You can rerun it without `--deploy` to check an existing realm.
-The default version is `v3`. Set `REALMPROOF_REALM_VERSION` to an unused version
-if that path already contains different code. You can omit the two key
-arguments when `REALMPROOF_ONYX_KEY_HOME` and `REALMPROOF_ONYX_KEY_NAME` are set
-in your shell.
-
-Deploy the updated `realms/verification` package at a new, versioned Onyx
-realm path such as `gno.land/r/<publisher-address>/verification/v3`. Deploy
-with the same dedicated key that will publish reports from Studio. The realm
-authorizes that deployer to publish summaries, while digest-only registration
-remains open.
-Set `REALMPROOF_ONYX_REPORT_REALM` to that exact package path in Studio and,
-when using the private relay signer, in its service environment. Update both
-components before enabling the new path. Without the setting, Studio continues
-using the original digest-only registry. Historical registrations remain
-available at their original links. Publish a run again if you want its summary
-to appear in the new registry.
-
-After the editor confirms public disclosure, the Workbench publishes the
-report digest, source fingerprint, verdict, assertion counts, all expected and
-observed result values, and each assertion's outcome. These fields come from
-the exact JSON committed by the digest. The values are limited to 8 KiB on-chain.
-For larger results the Workbench reports the limit and offers the full JSON. The realm records the address that submitted the transaction,
-which is the operator's signer when publishing from Studio. It exposes the
-summary at the realm's `:<digest>` route and lists recent reports on its home
-page. The original JSON remains downloadable from Studio by members with
-access to the run. A publisher can share that file separately for anyone to
-verify against the digest. Raw inputs and console logs stay out of the on-chain report. The registry records the publisher's account of a local Gno
-run and commits to the JSON bytes.

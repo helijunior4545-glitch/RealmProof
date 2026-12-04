@@ -66,12 +66,6 @@ export function Terminal({ run, execution, liveOutput, liveStage, onToggle, onEx
   const outputLines = selectedView === "Output" ? content?.split("\n") : undefined;
   const local = run?.execution === "local_gno" || data?.exitCode != null;
   const loading = open && !!url && !data && !error;
-  const terminalStatus = execution ? (open ? "Running" : liveStage) :
-    run?.status === "pending" ? "Pending" :
-    !open && run?.status === "passed" ? "Assertions passed" :
-    !open && run?.status === "failed" ? "Assertions failed" :
-    !open && run?.status === "error" ? "Execution error" :
-    local ? "Local Gno" : "Capture";
   let message = "Run a scenario to inspect its captured output and execution files.";
   if (run) {
     if (run.status === "pending") message = "Execution is pending. Refresh History after the worker processes this run.";
@@ -102,9 +96,9 @@ export function Terminal({ run, execution, liveOutput, liveStage, onToggle, onEx
       <button type="button" className="wb-terminal-toggle" aria-expanded={open} aria-controls="wb-terminal-body" onClick={onToggle}>
         <img alt="" src={icon} /> Terminal <kbd>Alt Shift T</kbd>
       </button>
-      <span className="wb-terminal-status" role={open ? undefined : "status"}>
+      <span className="wb-terminal-status">
         <i data-active={!!execution} aria-hidden="true" />
-        {terminalStatus}
+        {execution ? "Running" : run?.status === "pending" ? "Pending" : local ? "Local Gno" : "Capture"}
       </span>
       {open && <button type="button" className="wb-terminal-expand" aria-pressed={expanded} onClick={onExpand}>{expanded ? "Restore height" : "Expand"}</button>}
     </header>

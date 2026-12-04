@@ -558,32 +558,3 @@
 @media (prefers-reduced-motion: reduce) {
   .lp-hero-network i::after { display: none; }
 }
-
-/* Shared Studio palette and interaction timing. */
-.lp {
-  --ink: var(--rp-studio-ink);
-  --stroke: var(--rp-studio-edge);
-  --ice: var(--rp-studio-accent);
-}
-.lp-hero .lp-action {
-  background: var(--ice);
-  transition-duration: var(--rp-feedback-fast);
-  transition-timing-function: var(--rp-feedback-ease);
-}
-.lp-hero .lp-action:hover { background: var(--rp-studio-accent-hover); }
-.lp-hero .lp-console {
-  border-color: var(--stroke);
-  background: linear-gradient(145deg, #343d47, var(--rp-studio-surface) 40%, var(--ink));
-}
-.lp-hero .lp-console-head { background: linear-gradient(160deg, #292f39, var(--rp-studio-surface)); }
-.lp .lp-stage button:focus-visible { border-color: var(--stage-accent); }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .lp-stage button {
-    transition: border-color var(--rp-feedback-fast), background-color var(--rp-feedback-fast),
-      box-shadow var(--rp-feedback-fast), transform var(--rp-feedback-fast) var(--rp-feedback-ease);
-  }
-  .lp-stage button:not([aria-pressed="true"]):hover {
-    border-color: var(--stage-accent);
-    transform: translateY(-2px);
-  }
-}

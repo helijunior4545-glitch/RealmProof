@@ -36,13 +36,4 @@
   --rp-status-pending: var(--amber);
   --rp-status-neutral: var(--muted);
   --line: #343b45;
-  --rp-studio-ink: #101319;
-  --rp-studio-surface: #1b2028;
-  --rp-studio-edge: #37434e;
-  --rp-studio-accent: #a4efd6;
-  --rp-studio-accent-hover: #c2fae7;
-  --rp-studio-aura: #a4efd629;
-  --rp-feedback-fast: 140ms;
-  --rp-feedback-enter: 220ms;
-  --rp-feedback-ease: cubic-bezier(.2, .72, .28, 1);
 }
